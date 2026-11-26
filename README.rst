@@ -40,13 +40,13 @@ Generation Usage
     points = ss.generate_poisson(100, region=region)
 
     # Generate points from a hard core Poisson process
-    points = ss.generate_poisson(100, region=region, diameter=0.1)
+    points = ss.generate_poisson(100, region=region, radius=0.1, gamma=0)
 
     # Generate points from a Thomas cluster process
     points = ss.generate_cluster(parent_mean=5, child_mean=5, region=region)
 
     # Generate points from a soft core Thomas cluster process
-    points = ss.generate_cluster(parent_mean=5, child_mean=5, region=region, soft_diameter=0.1)
+    points = ss.generate_cluster(parent_mean=5, child_mean=5, region=region, radius=0.1, gamma=0.5)
 
     ...
 
