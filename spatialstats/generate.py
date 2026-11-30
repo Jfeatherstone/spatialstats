@@ -674,7 +674,7 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     if not use_parent_buffer:
         buffer_size = 0
 
-    parent_region_rect = np.copy(region_rect)
+    parent_region_rect = np.copy(region_rect).astype(np.float64)
     parent_region_rect[:,0] -= buffer_size
     parent_region_rect[:,1] += buffer_size
 
