@@ -386,7 +386,7 @@ def generate_poisson(N, d=2, region=None, radius=None, gamma=0, density=None, ve
             # each other.
             kdtree = KDTree(points + list(new_points))
 
-            # Find all points within the twice the exclusion distance for each point.
+            # Find all points within the exclusion distance for each point.
             nearby_indices = kdtree.query_ball_tree(kdtree, radius)
 
             # Now we run through all of the points and figure out which ones
@@ -431,7 +431,7 @@ def generate_poisson(N, d=2, region=None, radius=None, gamma=0, density=None, ve
     return points
 
 
-def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=None, child_mean=1, child_process='gaussian', child_process_scale=1, region=None, radius=None, gamma=0, use_parent_buffer=True, generation_order='parent', verbose=1, plot=False, return_fig=False):
+def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=None, child_mean=1, child_process='uniform', child_process_scale=1, region=None, radius=None, gamma=0, use_parent_buffer=True, generation_order='parent', verbose=1, plot=False, return_fig=False):
     """
     Generate a set of points through a Neyman-Scott Cox cluster process.
 
@@ -621,13 +621,20 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     # Now we need to generate the parent region, which will be a larger
     # version of the actual region. The amount we buffer the shape
     # by will depend on the typical scale of the child process.
+    # When adding new processes, you need to define the child_process_func
+    # function which should take no arguments and return two numbers representing
+    # offsets from the parent point in x and y respectively.
 
     if type(child_process) is str and child_process == 'uniform':
         # The child_process_scale argument gives the size of the uniform
         # disk, so that should be our buffer size.
         buffer_size = child_process_scale
 
-        child_process_func = lambda size=1: np.random.uniform(0, child_process_scale, size=size)
+        def child_process_func():
+            angle = np.random.uniform(0, 2*np.pi)
+            radius = np.random.uniform(0, child_process_scale)
+
+            return np.array([np.cos(angle), np.sin(angle)]) * radius
 
     elif type(child_process) is str and child_process == 'gaussian':
         # For a gaussian kernel, we will want more than a single standard
@@ -639,7 +646,7 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
         # Divide the scale by sqrt 2 since this will generate numbers for
         # each axis offset, so the maximum distance would still be
         # child_process_scale.
-        child_process_func = lambda size=1: np.random.normal(0, child_process_scale / np.sqrt(2), size=size)
+        child_process_func = lambda : np.random.normal(0, child_process_scale / np.sqrt(2), size=2)
 
     elif type(child_process) is str and child_process == 'cauchy':
         # For a cauchy kernel, we choose the distance where we have the
@@ -751,7 +758,7 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
             #angle = np.random.uniform(0, np.pi)
             #offset = np.array([np.cos(angle), np.sin(angle)]) * distance
 
-            offset = child_process_func(size=2)
+            offset = child_process_func()
 
             new_child = parent + offset
 

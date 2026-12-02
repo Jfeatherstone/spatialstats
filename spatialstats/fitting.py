@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from .generate import generate_cluster
 from .correlation import pair_correlation
 
-def fit_cluster_process(data, initial_guess={}, parent_process='poisson', child_process='gaussian', region=None, homogeneous=True, use_hard_diameter=False, use_soft_diameter=False, generation_order='parent', debug=False, num_processes=1):
+def fit_cluster_process(data, initial_guess={}, parent_process='poisson', child_process='uniform', region=None, homogeneous=True, use_radius=False, use_gamma=False, generation_order='parent', debug=False, num_processes=1):
     """
     """
 
@@ -28,9 +28,9 @@ def fit_cluster_process(data, initial_guess={}, parent_process='poisson', child_
     # parent_mean
     # child_mean
     # child_process_scale
-    # diameter
-    # soft_diameter
-    p0 = [None]*(5 - (1 - int(use_hard_diameter)) - (1 - int(use_soft_diameter)))
+    # radius
+    # gamma
+    p0 = [None]*(5 - (1 - int(use_radius)) - (1 - int(use_gamma)))
 
     if ("parent_mean" in initial_guess) and ("child_mean" in initial_guess):
         p0[0] = initial_guess["parent_mean"]
@@ -53,53 +53,53 @@ def fit_cluster_process(data, initial_guess={}, parent_process='poisson', child_
     else:
         p0[2] = initial_guess["child_process_scale"]
 
-    if use_hard_diameter:
+    if use_radius:
 
-        if "diameter" in initial_guess:
-            p0[3] = initial_guess["diameter"]
+        if "radius" in initial_guess:
+            p0[3] = initial_guess["radius"]
 
         else:
             p0[3] = 1
 
-    if use_soft_diameter:
+        if use_gamma:
 
-        if "soft_diameter" in initial_guess:
-            p0[-1] = initial_guess["soft_diameter"]
+            if "gamma" in initial_guess:
+                p0[-1] = initial_guess["gamma"]
 
-        else:
-            p0[-1] = 1
+            else:
+                p0[-1] = 0
 
     if debug:
         print(f'Initial parameters: {p0}')
 
-    n_sim = 10
+    n_sim = 20
     def optim_func(p):
         # p is our set of parameters
-        if use_hard_diameter and use_soft_diameter:
-            parent_mean, child_mean, child_process_scale, diameter, soft_diameter = p
+        if use_radius and use_gamma:
+            parent_mean, child_mean, child_process_scale, radius, gamma = p
 
-        elif use_hard_diameter:
-            parent_mean, child_mean, child_process_scale, diameter = p
-            soft_diameter = None
+        elif use_radius:
+            parent_mean, child_mean, child_process_scale, radius = p
+            gamma = 0
 
-        elif use_soft_diameter:
-            parent_mean, child_mean, child_process_scale, soft_diameter = p
-            diameter = None
+        elif use_gamma:
+            parent_mean, child_mean, child_process_scale, gamma = p
+            radius = None
 
         else:
             parent_mean, child_mean, child_process_scale = p
-            diameter = None
-            soft_diameter = None
+            radius = None
+            gamma = None
 
         if debug:
             print(f'Current params: {p}')
 
-        sim_g_arr = np.zeros((n_sim, len(bins)-1))
+        sim_g_arr = np.zeros((n_sim, len(bins)))
 
         for i in range(n_sim):
-            cluster_data = [generate_cluster(parent_mean=parent_mean, child_mean=child_mean, diameter=diameter, soft_diameter=soft_diameter, child_process_scale=child_process_scale, region=region) for _ in data]
+            cluster_data = [generate_cluster(parent_mean=parent_mean, child_mean=child_mean, radius=radius, gamma=gamma, child_process_scale=child_process_scale, region=region) for _ in data]
 
-            g_arr, bin_arr = pair_correlation(cluster_data, bins=bins, boundary=region, processes=num_processes)
+            g_arr, bin_arr = pair_correlation(cluster_data, bins=bins, boundary=region, processes=num_processes, verbose=0)
             sim_g_arr[i] = g_arr
 
         mean_fit_g_arr = np.mean(sim_g_arr, axis=0)
@@ -128,11 +128,11 @@ def fit_cluster_process(data, initial_guess={}, parent_process='poisson', child_
               (0, np.inf), # child_process_scale
              ]
 
-    if use_hard_diameter:
+    if use_radius:
         bounds += [(0, np.inf)]
 
-    if use_soft_diameter:
-        bounds += [(0, np.inf)]
+        if use_gamma:
+            bounds += [(0, np.inf)]
 
     constraint_dict = {'type': 'eq',
                        'fun': constraint_func}
