@@ -745,13 +745,14 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     else:
         raise ValueError(f'Invalid generation order provided: {generation_order}')
 
-    # Max 100 tries to generate the traps
+    # Max 1000 tries to generate the traps
     # This is chosen empirically, and the specific value isn't important.
-    MAX_TRIES = 100
+    MAX_TRIES = 1000
 
     for i in range(len(points_to_generate)):
         parent = parent_points[points_to_generate[i]]
 
+        found_point = False
         for j in range(MAX_TRIES):
 
             #distance = child_process_func()
@@ -761,6 +762,9 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
             offset = child_process_func()
 
             new_child = parent + offset
+            
+            if not region_poly.contains(Point(new_child)):
+                continue
 
             # Check the exclusion condition if necessary
             if radius is not None and len(points) > 0 and gamma < 1:
@@ -777,7 +781,7 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
                     # We accept the point with probability gamma^n
                     # (accepting means doing nothing)
                     if np.random.uniform(0, 1) < gamma**(len(nearby_indices)):
-                        pass
+                        found_point = True
                     
                     else:
                         # If we reject the point, regenerate and try again
@@ -788,6 +792,9 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
             points += [new_child]
             parent_indices += [points_to_generate[i]]
             break
+
+        if not found_point:
+            raise ValueError(f'Reached MAX_TRIES trying to generate cluster point pattern.')
 
     points = np.array(points)
     parent_indices = np.array(parent_indices)
