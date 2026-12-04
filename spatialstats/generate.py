@@ -749,8 +749,6 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     # This is chosen empirically, and the specific value isn't important.
     MAX_TRIES = 1000
     
-    print(points_to_generate)
-
     for i in range(len(points_to_generate)):
         parent = parent_points[points_to_generate[i]]
 
