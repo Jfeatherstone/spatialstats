@@ -748,6 +748,8 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     # Max 1000 tries to generate the traps
     # This is chosen empirically, and the specific value isn't important.
     MAX_TRIES = 1000
+    
+    print(points_to_generate)
 
     for i in range(len(points_to_generate)):
         parent = parent_points[points_to_generate[i]]
@@ -758,8 +760,9 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
 
             offset = child_process_func()
             new_child = parent + offset
-            
-            if not region_poly.contains(Point(new_child)):
+          
+            # The point should be within the parent region
+            if not parent_region_rect_poly.contains(Point(new_child)):
                 continue
 
             # Check the exclusion condition if necessary
