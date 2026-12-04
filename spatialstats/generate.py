@@ -754,13 +754,9 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
 
         found_point = False
         for j in range(MAX_TRIES):
-
-            #distance = child_process_func()
-            #angle = np.random.uniform(0, np.pi)
-            #offset = np.array([np.cos(angle), np.sin(angle)]) * distance
+            found_point = False
 
             offset = child_process_func()
-
             new_child = parent + offset
             
             if not region_poly.contains(Point(new_child)):
@@ -779,16 +775,19 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
                 # If there is another nearby point, we try again.
                 if len(nearby_indices) > 0:
                     # We accept the point with probability gamma^n
-                    # (accepting means doing nothing)
+                    # (that means doing nothing)
                     if np.random.uniform(0, 1) < gamma**(len(nearby_indices)):
-                        found_point = True
+                        pass
                     
                     else:
                         # If we reject the point, regenerate and try again
                         continue
 
-            # If we properly found a new point, add it to the list and break
-            # out of the loop over MAX_TRIES
+                # If there are no nearby indices, we automatically accept the point.
+
+            # If we made it to here, we found a good point
+            found_point = True
+            # Add it to the list and break out of the loop over MAX_TRIES
             points += [new_child]
             parent_indices += [points_to_generate[i]]
             break
