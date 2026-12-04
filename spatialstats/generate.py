@@ -794,7 +794,9 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
             break
 
         if not found_point:
-            raise ValueError(f'Reached MAX_TRIES trying to generate cluster point pattern.')
+            #raise ValueError(f'Reached MAX_TRIES trying to generate cluster point pattern.')
+            # Reroll
+            return generate_cluster(parent_mean, parent_process, parent_density, child_mean, child_process, child_process_scale, region, radius, gamma, use_parent_buffer, generation_order, verbose, plot)
 
     points = np.array(points)
     parent_indices = np.array(parent_indices)
