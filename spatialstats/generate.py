@@ -9,130 +9,6 @@ from shapely.geometry import Polygon, Point
 
 import matplotlib.pyplot as plt
 
-def generate_square_lattice(N,
-                            d=2,
-                            region=None):
-    """
-    Generate a set of points distributed in a square lattice.
-
-    The lattice spacing will depend on the region size (if provided); if you
-    provide an anisotropic region, the lattice spacing will also be anisotropic.
-
-    Parameters
-    ----------
-    N : int
-        The number of points to generate. Should be a perfect square, cube,
-        etc., ie. has an integer value when raised to the power ``1/d``, 
-        otherwise not all of the points will be located in the region.
-
-    d : int
-        The dimensionality of the space to generate points in.
-
-    region : numpy.ndarray[d,2], optional
-        The corners of the rectangular region, given as the minimum and
-        maximum values for each coordinate, eg. ``[[x_min, xmax], [y_min, y_max], ...]``.
-
-        If not provided, points will be generated in the unit hypercube of
-        dimension given by ``d``, ie. between [0, 1] for each coordinate.
-
-    Returns
-    -------
-    points : numpy.ndarray[N,d]
-        The generated points.
-    """
-    if not hasattr(region, '__iter__'):
-        region = np.array([[0, 1]]*d)
-
-    else:
-        region = np.array(region)
-
-    assert len(region) == d, f'Incompatible region ({region}) and dimensionality ({d}) provided.'
-
-    if np.around(N**(1/d)) - N**(1/d) > 1e-8:
-        raise ValueError(f'Number of points ({N}) doesn\'t fit nicely into a a {d}-dimensional space!')
-
-    axes = [np.arange(N**(1/d))]*d
-    points = np.array(np.meshgrid(*axes)).T
-
-    # The double exponentiation here will cause round off issues if you
-    # don't provide a value of N that is a perfect square/cube/etc.
-    points = points.reshape((int(np.around(N**(1/d)))**d, d))
-
-    # Now scale up to the lattice size
-
-    # Compute the size of the region, so we can calculate the lattice spacing.
-    axis_sizes = region[:,1] - region[:,0]
-    lattice_spacing = axis_sizes / N**(1/d)
-
-    # Add half the lattice spacing so the points are centered
-    points = points * lattice_spacing + lattice_spacing / 2 + region[:,0]
-
-    return points
-
-
-def generate_tri_lattice(N,
-                         d=2,
-                         region=None):
-    """
-    Generate a set of points distributed in a triangular lattice.
-
-    The lattice spacing will depend on the region size (if provided); if you
-    provide an anisotropic region, the lattice spacing will also be anisotropic.
-
-    Parameters
-    ----------
-    N : int
-        The number of points to generate. Should be a perfect square, cube,
-        etc., ie. has an integer value when raised to the power ``1/d``, 
-        otherwise not all of the points will be located in the region.
-
-    d : int
-        The dimensionality of the space to generate points in.
-
-    region : numpy.ndarray[d,2], optional
-        The corners of the rectangular region, given as the minimum and
-        maximum values for each coordinate, eg. ``[[x_min, xmax], [y_min, y_max], ...]``.
-
-        If not provided, points will be generated in the unit hypercube of
-        dimension given by ``d``, ie. between [0, 1] for each coordinate.
-
-    Returns
-    -------
-    points : numpy.ndarray[N,d]
-        The generated points.
-    """
-
-    if d > 3:
-        raise NotImplementedError('Only implemented for d <= 3.')
-
-    if not hasattr(region, '__iter__'):
-        region = np.array([[0, 1]]*d)
-
-    else:
-        region = np.array(region)
-
-    assert len(region) == d, f'Incompatible region ({region}) and dimensionality ({d}) provided.'
-
-    if np.around(N**(1/d)) - N**(1/d) > 1e-8:
-        raise ValueError(f'Number of points ({N}) doesn\'t fit nicely into a a {d}-dimensional space!')
-
-    # Compute the size of the region, so we can calculate the lattice spacing.
-    axis_sizes = region[:,1] - region[:,0]
-    lattice_spacing = axis_sizes / N**(1/d)
-
-    # Start with a square lattice
-    points = generate_square_lattice(N, d, region)
-
-    # Now displace the points to form a triangular lattice
-    # TODO: This might not be totally correct...
-    n_row = int(np.around(N**(1/d)))
-    for k in range(d-1):
-        for i in range(n_row):
-            for j in range(n_row):
-                points[n_row**2*i + j*n_row:n_row**2*i + (j+1)*n_row, k+1] += (j%2)*lattice_spacing[k]/2 - lattice_spacing[k]/4 
-
-    return points
-
 
 def generate_poisson(N, d=2, region=None, radius=None, gamma=0, density=None, verbose=1):
     """
@@ -836,42 +712,159 @@ def generate_cluster(parent_mean=1, parent_process='poisson', parent_density=Non
     return points
 
 
-def generate_regular(N,
-                     region=(1, 1), regularity=0, trapSize=.01):
+def generate_hyperuniform(density, region=None, disorder=0, pad_region=True, return_density=False):
+    """
+    Generate a set of hyperuniform points, ie. points perturbed from a triangular
+    lattice.
 
-    # Make sure it seems possible to fit this many points in the area
-    assert N*np.pi*trapSize**2 < boxSize[0]*boxSize[1], "Total area of traps would exceed available space"
+    Parameters
+    ----------
+    density : float
+        The density of points to generate. Hyperuniform configurations begin
+        as triangular lattices which are then perturbed according to the
+        level of disorder, so there is some discretization and constraints
+        on allowed densities. This function will round the provided density
+        value as needed. To get the true density back, use the ``return_density``
+        keyword.
 
-    # Our positions start as a triangular lattice
-    initialPositions = generateTrapsTriLattice(N, boxSize, trapSize)
+    region : numpy.ndarray[2,2] or shapely.geometry.Polygon, optional
+        The corners of the rectangular region, given as the minimum and
+        maximum values for each coordinate, eg. ``[[x_min, xmax], [y_min, y_max]]``.
 
-    if disorder == 0:
-        return initialPositions
+        For two-dimensional generation, can also be given as a Shapely polygon,
+        which allows for more complex shapes than simple rectangles.
 
-    # Max 100 tries to generate the traps
-    for i in range(100):
-        perturbationLengthScale = disorder * np.sqrt(boxSize[0]**2 + boxSize[1]**2)
-        displacementFromLattice = np.random.uniform(0, perturbationLengthScale, size=(N, 2))
+        If not provided, points will be generated in the unit square ie. between
+        [0, 1] for each coordinate.
 
-        # Initial positions plus the displacement scaled by the disorder factor
-        newPositions = initialPositions + displacementFromLattice
+    disorder : float
+        The amount of disorder in the hyperuniform point configuration.
+        Defined such that 0 gives a perfect triangular lattice, and 1
+        gives a Poisson configuration.
 
-        # Mod positions so the traps always stay in the box
-        newPositions[:,0] = newPositions[:,0] % boxSize[0]
-        newPositions[:,1] = newPositions[:,1] % boxSize[1]
+    pad_region : bool, optional
+        Whether to pad the generation and then remove excess points at the
+        end. Highly recommended for any amount of non-zero disorder, since
+        otherwise you might loose points, but no equal flux of points will
+        be perturbed into the region.
 
-        # Remove overlaps within new points
-        distMat = np.array([[np.sum((newP1 - newP2)**2) for newP1 in newPositions] for newP2 in newPositions])
-        # Remove diagonal elements
-        distMat[np.arange(N),np.arange(N)] = np.inf
+    return_density : bool, optional
+        Whether to return the true density along with the set of points.
 
-        # Find points that are close to each other
-        closePoints = np.where(distMat < 2*trapSize)[0]
+    Returns
+    -------
+    numpy.ndarray[N,2]
+        The generated points.
 
-        if len(closePoints) > 0:
-            continue
+    true_density
+        The true density of the pattern, if ``return_density=True``.
+
+    """
+    d = 2
+
+    # Parse the region.
+    # Regardless of what is passed, this will define two variables:
+    # region_bounds, which is [[x_min, x_max], [y_min, y_max]] (even for
+    # a more complicated region, this will be the bounding rectangle);
+    # region_poly, which is the shapely Polygon of the true region such
+    # that region_poly.contains is the final check for whether a point
+    # is valid.
+    if not hasattr(region, '__iter__') and type(region) is not Polygon:
+        # Generate points in the unit square if we aren't given anything
+        region_bounds = np.array([[0, 1.], [0, 1.]])
         
-        return newPositions
+        boundary_points = np.array([[0, 0],
+                                    [0, 1],
+                                    [1, 1],
+                                    [1, 0]])
 
-    raise Exception('Couldn\'t generate trap configuration after 100 tries.') 
+        region_poly = Polygon(boundary_points)
 
+    elif type(region) is Polygon:
+        # If we are given a polygon, we already have our proper region,
+        # then we just need to generate the outer one.
+        region_poly = region
+        coords = region.exterior.xy
+        region_bounds = np.array([(np.min(coords[i], axis=0), np.max(coords[i], axis=0)) for i in range(d)])
+
+    elif hasattr(region, '__iter__'):
+        region_bounds = np.array(region).astype(np.float64)
+
+        boundary_points = np.array([[region[0][0], region[1][0]],
+                                    [region[0][0], region[1][1]],
+                                    [region[0][1], region[1][1]],
+                                    [region[0][1], region[1][0]]])
+
+        region_poly = Polygon(boundary_points)
+
+    else:
+        raise ValueError('Invalid region provided!')
+
+    # If we are going to pad the region, we should do it now
+    if pad_region:
+        axis_sizes = np.array([region_bounds[0,1] - region_bounds[0,0], region_bounds[1,1] - region_bounds[1,0]])
+
+        # If we have a nonzero disorder value, that should set the padding
+        # length scale.
+        padding = np.sqrt(np.sum(axis_sizes**2)) / 2 * disorder
+
+        region_bounds[:,0] -= padding
+        region_bounds[:,1] += padding
+
+    axis_sizes = np.array([region_bounds[0,1] - region_bounds[0,0], region_bounds[1,1] - region_bounds[1,0]])
+    aspect_ratio = axis_sizes[1] / axis_sizes[0]
+
+    # We'll generate points in the bounding rectangle, then crop to the
+    # true region, so we need to oversample assuming some points will
+    # get cropped.
+    sampling_area = np.prod(axis_sizes)
+
+    true_num_points = sampling_area * density
+
+    # We want points equally spaced to start, even if we have an unequal
+    # aspect ratio. The number of lattice sites in each direction should
+    # multiply to true_num_points, or as close is possible with integer
+    # numbers of lattice sites.
+    num_lattice_sites_x = np.sqrt(true_num_points / aspect_ratio)
+    num_lattice_sites_y = num_lattice_sites_x * aspect_ratio
+
+    # Now we round to integers
+    num_lattice_sites_x = int(np.around(num_lattice_sites_x))
+    num_lattice_sites_y = int(np.around(num_lattice_sites_y))
+
+    if num_lattice_sites_x == 0 or num_lattice_sites_y == 0:
+        raise ValueError('Too low of density provided, would result in zero points.')
+   
+    # You should be able to calculate this from either x or y and it will
+    # be the same (up to rounding errors).
+    lattice_spacing = axis_sizes[1] / num_lattice_sites_y
+
+    # Start with a square lattice
+    axes = [np.arange(n)*lattice_spacing for n in [num_lattice_sites_x, num_lattice_sites_y]]
+    points = np.array(np.meshgrid(*axes)).T
+
+    points += region_bounds[:,0]
+
+    # Now displace the points to form a triangular lattice
+    for i in range(num_lattice_sites_x):
+        if (i % 2):
+            points[i,:,1] += lattice_spacing / 2 * (-1 if i%2 else 1)
+
+    points = points.reshape((np.prod(points.shape[:2]), 2))
+
+    # Now we add the disorder as needed
+    if disorder > 0:
+        perturbation_length_scale = disorder * np.sqrt(np.sum(axis_sizes**2)) / 2
+        radii = np.abs(np.random.normal(0, perturbation_length_scale, size=points.shape[0]))
+        angles = np.random.uniform(0, 2*np.pi, size=points.shape[0])
+
+        points += (radii * np.array([np.cos(angles), np.sin(angles)])).T
+
+    good_indices = np.where([region_poly.contains(Point(p)) for p in points])
+
+    if return_density:
+        true_density = len(good_indices[0]) / region_poly.area
+
+        return points[good_indices], true_density
+
+    return points[good_indices]
