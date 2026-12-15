@@ -805,8 +805,9 @@ def generate_hyperuniform(density, region=None, disorder=0, pad_region=True, ret
         axis_sizes = np.array([region_bounds[0,1] - region_bounds[0,0], region_bounds[1,1] - region_bounds[1,0]])
 
         # If we have a nonzero disorder value, that should set the padding
-        # length scale.
-        padding = np.sqrt(np.sum(axis_sizes**2)) / 2 * disorder
+        # length scale. The exact value is arbitrary, but seems to work. Higher numbers
+        # will give less biased results at the cost of computation time.
+        padding = np.sqrt(np.sum(axis_sizes**2))
 
         region_bounds[:,0] -= padding
         region_bounds[:,1] += padding
@@ -843,8 +844,6 @@ def generate_hyperuniform(density, region=None, disorder=0, pad_region=True, ret
     axes = [np.arange(n)*lattice_spacing for n in [num_lattice_sites_x, num_lattice_sites_y]]
     points = np.array(np.meshgrid(*axes)).T
 
-    points += region_bounds[:,0]
-
     # Now displace the points to form a triangular lattice
     for i in range(num_lattice_sites_x):
         if (i % 2):
@@ -859,6 +858,17 @@ def generate_hyperuniform(density, region=None, disorder=0, pad_region=True, ret
         angles = np.random.uniform(0, 2*np.pi, size=points.shape[0])
 
         points += (radii * np.array([np.cos(angles), np.sin(angles)])).T
+
+    # Translate the center of the points to be the center of the region. This
+    # helps to avoid edge effects that can greatly decrease the actual number
+    # of points if the region size happens to line up badly.
+    points_center = np.mean(points, axis=0)
+    region_center = region_bounds[:,0] + axis_sizes / 2
+
+    points += -points_center + region_center
+
+    if pad_region:
+        points += np.random.uniform(-lattice_spacing/2, lattice_spacing/2, size=2)
 
     good_indices = np.where([region_poly.contains(Point(p)) for p in points])
 
